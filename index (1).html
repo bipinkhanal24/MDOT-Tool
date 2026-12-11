@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSD Data Evaluation Tool</title>
+<meta name="claude:search" content="A three-tab web tool for Traffic Speed Deflectometer pavement data. Upload a vendor Excel file, screen the network with SCI12 and D48 rating maps whose dots scale with zoom, run a project-level AASHTO 1993 analysis that maps Structural Service Life and TSD Structural Index, and size four design alternatives with before and after pavement cross-sections. Rated data points show as green, amber and red dots on maps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: a clean engineering workbench: labels, numbers, maps, nothing else.
+   IDEA: a three-step evaluation folder with tabs: screen, analyze, design.
+   PICTURE: rating maps of dots in green/amber/red; pavement cross-sections for the alternatives.
+   COLOUR and TYPE: white, ink #121212, slate #2e6f8e chrome, red #e3120b tab; ratings only on data. Source Serif 4 + Inter.
+   LAYOUT: title and upload, tab bar, then inputs beside maps; alternatives in a 2x2 grid. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef1);--mut:light-dark(#5b6670,#9fb0bb);--line:light-dark(#d9e1e6,#2a3a44);--panel:light-dark(#e3ecf0,#17252d);--slate:light-dark(#2e6f8e,#7fb6d1);--map:light-dark(#f3f6f8,#0c1418);--warn:light-dark(#8a4b00,#ffc46b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,32px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:22px;margin-bottom:10px}h3{font-size:18px;margin:0 0 6px}
+.tab{display:inline-block;background:#e3120b;color:#fff;font-size:13px;font-weight:600;padding:3px 10px;margin-bottom:10px}
+.up{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:16px;border:1.5px dashed var(--line);border-radius:10px;padding:12px 14px}
+.up.over{border-color:var(--slate);background:var(--panel)}
+.mut{color:var(--mut);font-size:14px}.warn{color:var(--warn);font-size:14px;font-weight:500}
+.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--slate);background:transparent;color:var(--slate);cursor:pointer;display:inline-flex;align-items:center}
+.btn.solid{background:var(--slate);color:var(--bg);font-weight:600}.btn:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);overflow-x:auto;margin-top:22px}
+.tabs button{font:inherit;font-size:16px;font-weight:500;border:0;background:transparent;color:var(--mut);padding:0 18px;min-height:48px;cursor:pointer;white-space:nowrap;border-radius:8px 8px 0 0}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+input[type=number],input[type=text],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;width:100%}
+input[type=number],input[type=text]{text-align:right}
+.lay{display:grid;grid-template-columns:290px minmax(0,1fr);gap:26px;align-items:start}
+.inp{background:var(--panel);padding:16px;border-radius:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 8em;gap:8px;align-items:center;margin-bottom:8px}.row label{font-size:14px}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.mapc .m{height:min(62vh,540px);min-height:340px;border:1px solid var(--line);background:var(--map)}
+.lay .maps{grid-template-columns:minmax(0,1fr)}.lay .mapc .m{height:min(48vh,420px)}
+.leaflet-container{font:14px/1.45 Inter,system-ui,sans-serif;background:var(--map)}
+.leaflet-popup-content{margin:12px 14px;min-width:200px}.pp td{padding:1px 0}.pp td:first-child{color:#5b6670;padding-right:12px}
+.legend{background:var(--bg);color:var(--ink);padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1.8}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;color:#fff;font-size:12px;font-weight:600}
+details{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mut);font-weight:500}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.thr input{width:6em}.scroll{overflow-x:auto}
+.pager{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.altin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:var(--panel);padding:12px;border-radius:8px;margin:10px 0 12px;min-height:112px}.altin.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.altin.c0{background:transparent}
+.altin label{display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:14px}
+.alts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.alt{border:1px solid var(--line);border-top:3px solid var(--ink);padding:14px 16px 16px}
+.alt h2{margin:0}.alt .big{font-size:clamp(28px,3.4vw,38px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:2px}
+.alt svg{width:100%;height:auto;display:block;margin-top:12px}
+@media(max-width:1100px){.altin.c3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.lay,.maps,.alts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.altin{grid-template-columns:minmax(0,1fr)}.altin.c0{display:none}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="tab">MDOT</div>
+  <h1>TSD Data Evaluation Tool</h1>
+  <div class="up" id="drop">
+    <label class="btn solid" for="file">Upload TSD Data</label>
+    <input type="file" id="file" accept=".xlsx,.xlsb,.xls,.csv" hidden>
+    <span class="mut" id="fileinfo"></span>
+  </div>
+  <p class="warn" id="msg" role="status"></p>
+  <nav class="tabs" role="tablist" aria-label="Steps">
+    <button role="tab" id="t-net" aria-controls="p-net" aria-selected="true">Network-Level Screening</button>
+    <button role="tab" id="t-proj" aria-controls="p-proj" aria-selected="false">Project-Level Analysis</button>
+    <button role="tab" id="t-alt" aria-controls="p-alt" aria-selected="false">Design Alternatives</button>
+  </nav>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <section role="tabpanel" id="p-net" aria-labelledby="t-net">
+    <div class="maps">
+      <div class="mapc"><h3>SCI<sub>12</sub> Rating</h3><div class="m" id="m-sci"></div></div>
+      <div class="mapc"><h3>D<sub>48</sub> Rating</h3><div class="m" id="m-d48"></div></div>
+    </div>
+    <details><summary>Rating Thresholds</summary>
+      <table class="thr" id="sciT" style="max-width:520px;margin-top:8px"></table>
+      <table class="thr" style="max-width:520px;margin-top:12px"><tr><th>D<sub>48</sub> (mils)</th><th class="n">Good ≤</th><th class="n">Poor &gt;</th></tr>
+        <tr><td>D<sub>48</sub></td><td class="n"><input type="number" step="0.1" id="d48G" aria-label="D48 Good"></td><td class="n"><input type="number" step="0.1" id="d48P" aria-label="D48 Poor"></td></tr></table>
+    </details>
+  </section>
+
+  <section role="tabpanel" id="p-proj" aria-labelledby="t-proj" hidden>
+    <div class="lay">
+      <aside class="inp" aria-label="Analysis Inputs">
+        <h2>Analysis Inputs</h2>
+        <div id="inputs"></div>
+        <div id="pre"></div>
+        <p><button class="btn" id="resetIn">Reset to Defaults</button></p>
+        <p><button class="btn solid" id="dl" hidden>Download Results (.xlsx)</button></p><p class="mut" id="dlmsg"></p>
+      </aside>
+      <div class="maps">
+        <div class="mapc"><h3>Structural Service Life (yrs)</h3><div class="m" id="m-ssl"></div></div>
+        <div class="mapc"><h3>TSD Structural Index</h3><div class="m" id="m-si"></div></div>
+      </div>
+    </div>
+    <details><summary>Point Results</summary>
+      <div class="scroll" style="margin-top:8px"><table id="tbl"></table></div>
+      <div class="pager"><button class="btn" id="prev">Previous</button><span class="mut" id="pg"></span><button class="btn" id="next">Next</button></div>
+    </details>
+    <details><summary>Rating Thresholds</summary>
+      <table class="thr" style="max-width:520px;margin-top:8px"><tr><th>Index</th><th class="n">Good ≥</th><th class="n">Poor &lt;</th></tr>
+        <tr><td>Structural Service Life (yrs)</td><td class="n"><input type="number" step="0.5" id="sslG" aria-label="SSL Good"></td><td class="n"><input type="number" step="0.5" id="sslP" aria-label="SSL Poor"></td></tr>
+        <tr><td>TSD Structural Index</td><td class="n"><input type="number" step="0.01" id="siG" aria-label="TSI Good"></td><td class="n"><input type="number" step="0.01" id="siP" aria-label="TSI Poor"></td></tr></table>
+    </details>
+  </section>
+
+  <section role="tabpanel" id="p-alt" aria-labelledby="t-alt" hidden>
+    <p class="warn" id="altMsg"></p>
+    <div class="alts">
+      <article class="alt"><h2>HMA Overlay</h2>
+        <div class="altin"><label for="olCond">Existing HMA Surface Condition<select id="olCond"></select></label><label for="olMill">HMA Milling Thickness (in.)<input type="number" id="olMill" min="0" step="0.5"></label></div>
+        <div class="big" id="v-ol"></div><div id="s-ol"></div></article>
+      <article class="alt"><h2>HMA over Crush &amp; Shaped HMA</h2>
+        <div class="altin"><label for="csCond">Existing HMA Surface Condition<select id="csCond"></select></label></div>
+        <div class="big" id="v-cs"></div><div id="s-cs"></div></article>
+      <article class="alt"><h2>Concrete Overlay</h2>
+        <div class="altin c3"><label for="rEsal">Rigid ESAL<input type="text" inputmode="numeric" id="rEsal"></label><label for="jLT"><span>Load Transfer Coefficient <span style="white-space:nowrap">(J)</span></span><input type="number" id="jLT" min="0" step="0.1"></label><label for="cdD"><span>Drainage Coefficient <span style="white-space:nowrap">(C<sub>d</sub>)</span></span><input type="number" id="cdD" min="0" step="0.05"></label></div>
+        <div class="big" id="v-pcc"></div><div id="s-pcc"></div></article>
+      <article class="alt"><h2>HMA Reconstruction</h2>
+        <div class="altin"><label for="recBase">Aggregate Base Thickness (in.)<input type="number" id="recBase" min="0" step="0.5"></label><label for="recSub">Subbase Thickness (in.)<input type="number" id="recSub" min="0" step="0.5"></label></div>
+        <div class="big" id="v-rec"></div><div id="s-rec"></div></article>
+    </div>
+  </section>
+</div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="engine.js"></script>
+<script src="mapper.js"></script>
+<script src="default-data.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const COL={G:'#1a9850',F:'#e8a100',P:'#d7301f',N:'#8c959c'},NAME={G:'Good',F:'Fair',P:'Poor',N:'Not Rated'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fin=Number.isFinite,fmt=(n,d=1)=>fin(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const IN_DEF=[['reliability','Reliability (%)',95,1],['s0','Standard Deviation',0.49,0.01],['dpsi','ΔPSI',2.0,0.1],['growth','Growth Rate (%)',0.5,0.1],['life','Design Life (yrs)',15,1],['esal','Design Life ESAL',1282720,1000],['h1','HMA Thickness (in.)',5.0,0.5],['base','Base Thickness (in.)',8.0,0.5],['subbase','Subbase Thickness (in.)',16.0,0.5]];
+const PRE_DEF={'2025-09-14':64.2};
+const THR_DEF={ssl:[8,3],si:[0.88,0.75],d48:[2.4,3.5],sci:[[300,10.2,16.6],[1000,6.5,10.2],[3000,4.3,6.5],[9000,2.8,4.2],[1e12,2.3,3.3]]};
+const ALT_DEF={olCond:'fair',olMill:0,csCond:'fair',csMill:0,rigidEsal:1838540,j:2.7,cd:1.0,recBase:6,recSub:18};
+const bandL=['≤ 300','301–1,000','1,001–3,000','3,001–9,000','> 9,000'];
+let inp=Object.fromEntries(IN_DEF.map(d=>[d[0],d[2]]));Object.assign(inp,store.get('tsdIn',{}));
+let pre=store.get('tsdPre',{});
+let thr=JSON.parse(JSON.stringify(THR_DEF));Object.assign(thr,store.get('tsdThr3',{}));
+let alt={...ALT_DEF};Object.assign(alt,store.get('tsdAlt2',{}));
+let data={file:'',recs:[]},res=[],page=0;
+
+// tabs
+const TABS=['net','proj','alt'];
+function showTab(t){TABS.forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('p-'+k).hidden=k!==t});
+  Object.values(M).forEach(m=>setTimeout(()=>m.map.invalidateSize(),0));if(!fitted[t]){fitted[t]=1;setTimeout(()=>fitAll(t),20)}}
+TABS.forEach(k=>$('t-'+k).addEventListener('click',()=>showTab(k)));
+document.querySelector('.tabs').addEventListener('keydown',e=>{const i=TABS.findIndex(k=>$('t-'+k).getAttribute('aria-selected')==='true');
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=TABS[(i+(e.key==='ArrowRight'?1:2))%3];showTab(n);$('t-'+n).focus()}});
+const fitted={net:1};
+
+// maps
+const M={};
+['sci','d48','ssl','si'].forEach(k=>{const map=L.map('m-'+k,{preferCanvas:true,zoomSnap:0.5});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+  const grp=L.featureGroup().addTo(map),leg=L.control({position:'bottomright'});leg.onAdd=()=>L.DomUtil.create('div','legend');leg.addTo(map);
+  M[k]={map,grp,leg,rend:L.canvas({tolerance:4})}});
+const TAB_OF={sci:'net',d48:'net',ssl:'proj',si:'proj'};
+function fitAll(t){const b=L.latLngBounds([]);data.recs.forEach(r=>{if(fin(r.LAT)&&fin(r.LON))b.extend([r.LAT,r.LON])});if(!b.isValid())return;
+  Object.keys(M).forEach(k=>{if(!t||TAB_OF[k]===t)M[k].map.fitBounds(b,{padding:[24,24]})})}
+
+function rate(k,i){const r=data.recs[i],o=res[i]||{};
+  if(k==='ssl'){if(!o.valid)return 'N';return o.ssl>=thr.ssl[0]?'G':o.ssl<thr.ssl[1]?'P':'F'}
+  if(k==='si'){if(!o.valid||!fin(o.si))return 'N';return o.si>=thr.si[0]?'G':o.si<thr.si[1]?'P':'F'}
+  if(k==='d48'){const v=r.D48;if(!fin(v)||v===0)return 'N';return v<=thr.d48[0]?'G':v<=thr.d48[1]?'F':'P'}
+  const v=r.SCI12V,c=r.CADT;if(!fin(v)||!fin(c))return 'N';const b=thr.sci.find(x=>c<=x[0]);return v<=b[1]?'G':v<=b[2]?'F':'P'}
+function drawMap(k){const {grp,leg,rend}=M[k];grp.clearLayers();const ct={G:0,F:0,P:0,N:0};
+  const R=data.recs.map((r,i)=>rate(k,i));R.forEach(q=>ct[q]++);
+  ['N','G','F','P'].forEach(q=>data.recs.forEach((r,i)=>{if(R[i]!==q||!fin(r.LAT)||!fin(r.LON))return;
+    const c=L.circleMarker([r.LAT,r.LON],{renderer:rend,radius:dotR(M[k].map),stroke:false,fillColor:COL[q],fillOpacity:.9});c._i=i;c.on('click',e=>pop(e,i,k));grp.addLayer(c)}));
+  leg.getContainer().innerHTML=['G','F','P'].map(q=>`<span class="dot" style="background:${COL[q]}"></span>${NAME[q]}`).join('<br>')}
+function pop(e,i,mk){const r=data.recs[i],o=res[i]||{},pl=k=>{const q=rate(k,i);return ` <span class="pill" style="background:${COL[q]}">${NAME[q]}</span>`},row=(l,v)=>`<tr><td>${l}</td><td>${v}</td></tr>`,ok=o.valid;
+  const rows=[row('Road No',esc(r.ROAD_NO||'–')),row('Insight Chainage From (mi)',fmt(r.MP,3)),row('SCI<sub>12</sub> (mils)',fmt(r.SCI12V)+pl('sci')),row('D<sub>48</sub> (mils)',fmt(r.D48)+pl('d48'))];
+  if(TAB_OF[mk]==='proj')rows.push(row('Subgrade Resilient Modulus (psi)',ok&&fin(o.mr)?fmt(o.mr,0):'–'),row('TSD Structural Index',(ok&&fin(o.si)?fmt(o.si,2):'–')+pl('si')),row('SSL (yrs)',(ok?fmt(o.ssl):'–')+pl('ssl')));
+  rows.push(row('Latitude',fmt(r.LAT,6)),row('Longitude',fmt(r.LON,6)));
+  L.popup().setLatLng(e.latlng).setContent(`<table class="pp">${rows.join('')}</table>`).openOn(M[mk].map)}
+const dotR=m=>{const z=m.getZoom();return fin(z)?Math.max(1.5,Math.min(12,(z-10)*1.2)):4};
+Object.values(M).forEach(o=>o.map.on('zoomend',()=>{const r=dotR(o.map);o.grp.eachLayer(c=>c.setRadius(r))}));
+const drawAll=()=>['sci','d48','ssl','si'].forEach(drawMap);
+
+// inputs
+const BIG=new Set(['esal']);const num=v=>parseFloat(String(v).replace(/,/g,''));const show=(k,v)=>BIG.has(k)?Math.round(v).toLocaleString('en-US'):v;
+$('inputs').innerHTML=IN_DEF.map(([k,l,,s])=>`<div class="row"><label for="in-${k}">${l}</label><input ${BIG.has(k)?'type="text" inputmode="numeric"':`type="number" step="${s}"`} id="in-${k}" value="${show(k,inp[k])}"></div>`).join('');
+$('inputs').addEventListener('change',e=>{const k=e.target.id.slice(3),v=num(e.target.value);if(!fin(v)){e.target.value=show(k,inp[k]);return}inp[k]=v;e.target.value=show(k,v);store.set('tsdIn',inp);run()});
+$('resetIn').onclick=()=>{inp=Object.fromEntries(IN_DEF.map(d=>[d[0],d[2]]));pre={};store.set('tsdIn',inp);store.set('tsdPre',pre);IN_DEF.forEach(([k])=>$('in-'+k).value=show(k,inp[k]));preUI();run()};
+const preVal=k=>{const u=pre[k];if(u!==undefined&&u!=='')return +u;return PRE_DEF[k]??NaN};
+function preUI(){const keys=[...new Set(data.recs.map(r=>TSDEngine.serialToKey(Math.floor(r.DATE+1e-9))))].filter(k=>/^\d{4}-/.test(k)).sort();
+  const prevDay=k=>{const d=new Date(k+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
+  $('pre').innerHTML=keys.map(k=>{const v=preVal(k);return `<div class="row"><label for="pre-${k}">Previous-Day Avg Air Temp (°F), ${prevDay(k)}</label><input type="number" step="0.1" id="pre-${k}" data-k="${k}" value="${fin(v)?v:''}"${fin(v)?'':' style="border-color:var(--warn)"'}></div>`}).join('')}
+$('pre').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;pre[k]=e.target.value===''?'':parseFloat(e.target.value);store.set('tsdPre',pre);preUI();run()});
+
+// thresholds
+function thrUI(){$('sslG').value=thr.ssl[0];$('sslP').value=thr.ssl[1];$('siG').value=thr.si[0];$('siP').value=thr.si[1];$('d48G').value=thr.d48[0];$('d48P').value=thr.d48[1];
+  $('sciT').innerHTML='<tr><th>SCI<sub>12</sub> by CADT</th><th class="n">Good ≤</th><th class="n">Poor &gt;</th></tr>'+thr.sci.map((b,i)=>`<tr><td>${bandL[i]}</td><td class="n"><input type="number" step="0.1" data-i="${i}" data-j="1" value="${b[1]}" aria-label="SCI12 Good, CADT ${bandL[i]}"></td><td class="n"><input type="number" step="0.1" data-i="${i}" data-j="2" value="${b[2]}" aria-label="SCI12 Poor, CADT ${bandL[i]}"></td></tr>`).join('')}
+const thrSave=()=>{store.set('tsdThr3',thr);drawAll();table()};
+[['sslG','ssl',0],['sslP','ssl',1],['siG','si',0],['siP','si',1],['d48G','d48',0],['d48P','d48',1]].forEach(([id,k,j])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(fin(v)){thr[k][j]=v;thrSave()}}));
+$('sciT').addEventListener('change',e=>{const t=e.target,v=parseFloat(t.value);if(t.dataset.i&&fin(v)){thr.sci[+t.dataset.i][+t.dataset.j]=v;thrSave()}});
+
+// results table
+const COLS=[['Milepost',r=>fmt(r.MP,3)],['Dir',r=>esc(r.DIRECTION)],['Error Code',(r,o)=>esc(o.err)],['T-Mid (°F)',(r,o)=>fmt(o.tmid,1)],['MR (psi)',(r,o)=>fmt(o.mr,0)],['Corrected MR (psi)',(r,o)=>fmt(o.cmr,0)],['Ep (psi)',(r,o)=>fmt(o.ep,0)],['SNeff',(r,o)=>fmt(o.sne,2)],['SNreq',(r,o)=>fmt(o.snr,2)],['TSD Structural Index',(r,o)=>fmt(o.si,2)],['SSL (yrs)',(r,o)=>fmt(o.ssl,1)]];
+const PS=50;let lastAlt=null;
+function table(){const n=data.recs.length,pages=Math.max(1,Math.ceil(n/PS));page=Math.min(page,pages-1);
+  $('tbl').innerHTML='<tr>'+COLS.map((c,j)=>`<th class="${j===1||j===2?'':'n'}">${c[0]}</th>`).join('')+'<th>SSL Rating</th><th>TSI Rating</th></tr>'+
+    data.recs.slice(page*PS,page*PS+PS).map((r,k)=>{const i=page*PS+k,o=res[i]||{};const pl=q=>`<span class="pill" style="background:${COL[q]}">${NAME[q]}</span>`;
+      return '<tr>'+COLS.map((c,j)=>`<td class="${j===1||j===2?'':'n'}">${o.valid||j<3?c[1](r,o):'–'}</td>`).join('')+`<td>${pl(rate('ssl',i))}</td><td>${pl(rate('si',i))}</td></tr>`}).join('');
+  $('pg').textContent=`${n?page*PS+1:0}–${Math.min(n,page*PS+PS)} of ${n}`;$('prev').disabled=page===0;$('next').disabled=page>=pages-1}
+$('prev').onclick=()=>{page--;table()};$('next').onclick=()=>{page++;table()};
+
+// design alternatives
+const CONDS=[['excellent','Excellent'],['good','Good'],['fair','Fair'],['poor','Poor'],['verypoor','Very Poor']];
+['olCond','csCond'].forEach(id=>$(id).innerHTML=CONDS.map(([v,t])=>`<option value="${v}">${t}</option>`).join(''));
+const AK={olCond:'olCond',csCond:'csCond',olMill:'olMill',csMill:'csMill',jLT:'j',cdD:'cd'};
+function altUI(){$('olCond').value=alt.olCond;$('csCond').value=alt.csCond;$('olMill').value=alt.olMill;$('rEsal').value=Math.round(alt.rigidEsal).toLocaleString('en-US');$('jLT').value=alt.j;$('cdD').value=alt.cd;$('recBase').value=alt.recBase;$('recSub').value=alt.recSub}
+['olCond','csCond'].forEach(id=>$(id).addEventListener('change',e=>{alt[id]=e.target.value;store.set('tsdAlt2',alt);alts()}));
+['olMill'].forEach(id=>$(id).addEventListener('change',e=>{let v=parseFloat(e.target.value);if(!fin(v))v=0;v=Math.min(Math.max(v,0),inp.h1);e.target.value=v;alt[id]=v;store.set('tsdAlt2',alt);alts()}));
+$('rEsal').addEventListener('change',e=>{const v=num(e.target.value);if(v>0)alt.rigidEsal=v;e.target.value=Math.round(alt.rigidEsal).toLocaleString('en-US');store.set('tsdAlt2',alt);alts()});
+[['recBase','recBase'],['recSub','recSub']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!(v>=0)){e.target.value=alt[k];return}alt[k]=v;store.set('tsdAlt2',alt);alts()}));
+[['jLT','j'],['cdD','cd']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!(v>0)){e.target.value=alt[k];return}alt[k]=v;store.set('tsdAlt2',alt);alts()}));
+altUI();
+const MAT={hma:'#2b2b2b',newhma:'#111',pcc:'#cfd3d6',cs:'#5e5a55',base:'#c9a46a',sub:'#e6d3a3',sg:'#8b6b4a'};
+function stack(before,after){
+  const tot=a=>a.reduce((s,l)=>s+l.t,0),T=Math.max(tot(before),tot(after)),W=560,colW=84,top=26,hPer=Math.min(8,250/T),sgH=34,H=top+T*hPer+sgH+8;
+  const col=(ls,x,title)=>{let y=top,ly=0;return `<text x="${x}" y="16" font-size="13" font-weight="600" fill="var(--ink)">${title}</text>`+ls.map(l=>{const h=l.t*hPer;ly=Math.max(y+Math.max(h/2+4,12),ly+15);
+    const s=`<rect x="${x}" y="${y}" width="${colW}" height="${h}" fill="${MAT[l.m]}" stroke="var(--line)" stroke-width="1"/><text x="${x+colW+8}" y="${ly}" font-size="12" fill="var(--ink)">${fmt(l.t,l.t%1?1:0)} in. ${l.n}</text>`;y+=h;return s}).join('')+
+    `<rect x="${x}" y="${y}" width="${colW}" height="${sgH}" fill="${MAT.sg}"/><text x="${x+colW+8}" y="${y+20}" font-size="12" fill="var(--ink)">Subgrade</text>`};
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Existing and TSD-based design pavement structure">${col(before,0,'Existing')}${col(after,W/2+4,'TSD-Based Design')}</svg>`}
+function alts(){$('olMill').max=inp.h1;
+  const base={rigidEsal:alt.rigidEsal,j:alt.j,cd:alt.cd,recBase:alt.recBase,recSub:alt.recSub};
+  const A=TSDEngine.alternatives(res,inp,{...base,condition:alt.olCond,mill:alt.olMill}),B=TSDEngine.alternatives(res,inp,{...base,condition:alt.csCond,mill:0});
+  const a={n:A.n,ol:A.ol,cs:B.cs,pcc:A.pcc,rec:A.rec,per:A.per.map((q,i)=>({...q,sneCS:B.per[i].sneCS,hCS:B.per[i].hCS}))};lastAlt=a;
+  const h1=inp.h1,b=inp.base,s=inp.subbase,ex=[{t:h1,n:'HMA',m:'hma'},{t:b,n:'Aggregate Base',m:'base'},{t:s,n:'Subbase',m:'sub'}];
+  $('altMsg').textContent=a.n?'':'No points with Error Code Pass.';
+  const put=(k,r,after)=>{$('v-'+k).textContent=fin(r.design)?fmt(r.design,1)+' in.':'–';$('s-'+k).innerHTML=a.n?stack(ex,after):''};
+  const left=h1-alt.olMill,ol=a.ol.design||0,cs=a.cs.design||0;
+  put('ol',a.ol,[...(ol>0?[{t:ol,n:'HMA Overlay',m:'newhma'}]:[]),...(left>0?[{t:left,n:'Existing HMA',m:'hma'}]:[]),{t:b,n:'Aggregate Base',m:'base'},{t:s,n:'Subbase',m:'sub'}]);
+  put('cs',a.cs,[...(cs>0?[{t:cs,n:'HMA Overlay',m:'newhma'}]:[]),{t:h1+1,n:'Crushed &amp; Shaped HMA',m:'cs'},...(b>1?[{t:b-1,n:'Aggregate Base',m:'base'}]:[]),{t:s,n:'Subbase',m:'sub'}]);
+  put('pcc',a.pcc,[{t:a.pcc.design||0,n:'PCC Overlay',m:'pcc'},{t:h1,n:'Existing HMA',m:'hma'},{t:b,n:'Aggregate Base',m:'base'},{t:s,n:'Subbase',m:'sub'}]);
+  put('rec',a.rec,[{t:a.rec.design||0,n:'New HMA',m:'newhma'},{t:alt.recBase,n:'Aggregate Base',m:'base'},{t:alt.recSub,n:'Subbase',m:'sub'}].filter(l=>l.t>0));
+}
+function run(){const p={...PRE_DEF};Object.keys(pre).forEach(k=>p[k]=preVal(k));
+  res=TSDEngine.analyze(data.recs,{...inp,mrcf:0.25,preDay:p});drawAll();table();alts()}
+function load(d){data=d;page=0;$('fileinfo').textContent=`${d.file} · ${d.recs.length.toLocaleString()} Points`;preUI();run();fitAll();fitted.proj=0;fitted.alt=1;
+  const vis=TABS.find(t=>!$('p-'+t).hidden);fitted[vis]=1}
+
+// upload
+async function readFile(f){$('msg').textContent='';$('fileinfo').textContent='Reading '+f.name+'…';
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let recs=null,err='';
+    for(const s of wb.SheetNames){try{recs=TSDMap.mapRows(XLSX.utils.sheet_to_json(wb.Sheets[s],{defval:''}));break}catch(e){err=e.message}}
+    if(!recs)throw new Error(err||'No sheet with TSD columns found.');load({file:f.name,recs})}
+  catch(e){$('msg').textContent='Could not read that file. '+e.message;$('fileinfo').textContent=data.file?`${data.file} · ${data.recs.length.toLocaleString()} Points`:''}}
+$('file').addEventListener('change',e=>{if(e.target.files[0])readFile(e.target.files[0])});
+const dz=$('drop');['dragover','dragenter'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,()=>dz.classList.remove('over')));
+dz.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)readFile(f)});
+
+// export
+function exportRows(){return data.recs.map((r,i)=>{const o=res[i]||{};
+  const row={Roadway:r.ROAD_NO,Direction:r.DIRECTION,Milepost:r.MP,Load:r.LOAD,Lat:r.LAT,Lon:r.LON,'T-Sur':r.TSUR,'T-Air':r.TAIR,Date:o.dateKey,'Time (h)':o.hrs,H1:o.H1,H2:o.H2,'Error Code':o.err,'Pre.Day Avg Temp':o.pre};
+  ['D0','D8','D12','D18','D24','D36','D48','D60','D72'].forEach(k=>row['Original '+k]=r[k]);
+  if(o.valid){row['T-Mid']=o.tmid;['D0','D8','D12','D18','D24','D36','D48','D60','D72'].forEach(k=>row['Temp-Corrected '+k]=o.tc[k]);
+    Object.keys(o.tcs).forEach(k=>row['Temp-Corrected RawSlope'+k]=o.tcs[k]);row['Stress-based Load']=o.sbl;row['D0 68/9k']=o.d0_9k;
+    Object.keys(o.sb).forEach(k=>row[k+' 68/SB_load']=o.sb[k]);Object.keys(o.es).forEach(k=>row['Es'+k]=o.es[k]);
+    Object.assign(row,{MR:o.mr,Corrected_MR:o.cmr,Ep:o.ep,'0.7*ac':o.ac7,'SN(Effective)':o.sne,'SN(Required)':o.snr,SCI_12:o.sci12,MLI:o.mli,LLI:o.lli,AREA36:o.area36,'F-1':o.f1,'Structural Index':o.si,Req_H_ol:o.hol,W18_Allowable:o.w18,ESAL_1yr:o.esal1,RSTL:o.rstl,SSL:o.ssl,'SSL Rating':NAME[rate('ssl',i)],'TSI Rating':NAME[rate('si',i)]})}
+  return row})}
+(async()=>{try{let dl=null;try{dl=await window.claude?.use?.('downloads')}catch(e){}
+  if(!dl){if(window.claude)return;dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}}}$('dl').hidden=false;
+  $('dl').onclick=async()=>{$('dlmsg').textContent='';try{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(exportRows()),'Results');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(IN_DEF.map(([k,l])=>({Input:l,Value:inp[k]}))),'Inputs');
+    if(lastAlt&&lastAlt.n){const A=lastAlt;XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([['HMA Overlay',A.ol],['HMA over Crush & Shaped HMA',A.cs],['Concrete Overlay',A.pcc],['HMA Reconstruction',A.rec]].map(([n,r])=>({Alternative:n,'Points Used':r.n,'90th Percentile (in.)':r.p90,'Design Thickness (in.)':r.design}))),'Design Alternatives');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(A.per.map(q=>({Milepost:data.recs[q.i].MP,'SNeff after Milling':q.sneMill,'HMA Overlay (in.)':q.hOl,'SNeff after Crush & Shape':q.sneCS,'HMA over C&S (in.)':q.hCS,'Dynamic k':q.kd,'Static k':q.ks,'Corrected k':q.kc,'PCC Df (in.)':q.df,'HMA Reconstruction (in.)':q.hRec}))),'Alternatives by Point')}
+    const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});await dl.save({filename:(data.file.replace(/\.[^.]+$/,'')||'TSD')+' - Results.xlsx',data:new Uint8Array(buf)});$('dlmsg').textContent='Saved.'}
+    catch(e){$('dlmsg').textContent=e&&e.code==='declined'?'Cancelled.':'Could not save here.'}}}catch(e){}})();
+
+thrUI();
+const D0=window.TSD_DEFAULT;load({file:D0.file,recs:D0.recs.map(r=>{for(const k in r)if(r[k]===null)r[k]=NaN;return r})});
+}
+</script>
+</body>
+</html>
